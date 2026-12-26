@@ -38,7 +38,8 @@ const seasonInfo=[
 {name:'秋',en:'AUTUMN',colors:['#a9b6c4','#b7a4b5','#c8a7a0','#c59a70','#b86f52'],names:['灰蓝','烟紫','灰粉棕','焦糖棕','枫叶橘']},
 {name:'冬',en:'WINTER',colors:['#c5d2dc','#a8bed8','#a9a1c6','#a95f83','#823f50'],names:['冰灰','冷蓝','霜紫','莓果红','酒红']}
 ];
-const state=load()||{step:0,nickname:'',avatar:'✦',selected:{life:[],mood:[],growth:[],relation:[]},keywords:[],seasons:[50,50,50,50],treasures:[],letter:'',letterCustom:'',treasureTab:'人'};
+const state=load()||{step:0,nickname:'',avatar:'✦',selected:{life:[],mood:[],growth:[],relation:[]},keywords:[],keywordReveal:false,seasons:[50,50,50,50],treasures:[],letter:'',letterCustom:'',treasureTab:'人'};
+if(typeof state.keywordReveal!=='boolean')state.keywordReveal=false;
 function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
 function save(){localStorage.setItem(KEY,JSON.stringify(state))}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -63,7 +64,7 @@ Object.entries(data.letters).forEach(([cat,lines])=>{html+='<section class=\"pan
 html+='<section class=\"panel\"><div class=\"panel-title\">WRITE YOUR OWN / 写下自己的话</div><textarea id=\"customLetter\" class=\"name-input\" maxlength=\"180\" placeholder=\"也可以写一句只属于你的话……\">'+esc(state.letterCustom)+'</textarea><p class=\"hint\">最多 180 字。选择自定义内容后，将以你的原文收录进报告。</p></section><div class=\"btn-row\"><button class=\"btn ghost\" data-go=\"5\">← 返回</button><button class=\"btn primary\" id=\"sealLetter\" '+(!(state.letter||state.letterCustom.trim())?'disabled':'')+'>封存这封信 →</button></div>'}
 if(state.step===7)html=head(7,'YOUR 2026 REPORT','「你的 2026，已经整理完毕。」<br>这一年的故事有了新的注脚。现在，看看你亲手描绘的 2026。')+'<div class=\"center panel\"><p class=\"copy\" style=\"margin:auto\">正在整理年度档案……<br>正在排列你的年度关键词……<br>正在绘制四季色谱……<br>正在收藏这一年的记忆……<br>正在写下最后的年度注脚……</p></div><div class=\"btn-row\"><button class=\"btn primary\" id=\"buildReport\">生成我的年度报告 ↗</button></div>';
 if(state.step===8)html=reportHTML();
-app.innerHTML='<div class="screen">'+html+'</div>';bind();
+app.innerHTML='<div class="screen">'+html+'</div>';bind();if(state.step===3&&!state.keywordReveal)runSlots();
 }
 function colorAt(i,v){let s=seasonInfo[i],x=v/25,lo=Math.floor(x),hi=Math.min(4,lo+1),t=x-lo;return mix(s.colors[lo],s.colors[hi],t)}
 function mix(a,b,t){let A=a.match(/[\da-f]{2}/gi).map(x=>parseInt(x,16)),B=b.match(/[\da-f]{2}/gi).map(x=>parseInt(x,16));return '#'+A.map((x,i)=>Math.round(x+(B[i]-x)*t).toString(16).padStart(2,'0')).join('')}
@@ -87,7 +88,8 @@ function bind(){
 app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(+b.dataset.go));
 let ni=$('#nickname');if(ni)$('#identityNext').onclick=()=>{state.nickname=ni.value.trim()||'旅人';go(2)};
 app.querySelectorAll('[data-word]').forEach(b=>b.onclick=()=>{let a=state.selected[b.dataset.cat],w=b.dataset.word;if(a.includes(w))state.selected[b.dataset.cat]=a.filter(x=>x!==w);else if(a.length<3)a.push(w);else return toast('每个类别最多选择 3 个词语');save();render()});
-let kn=$('#keywordNext');if(kn)kn.onclick=()=>{state.keywords=analyze();go(3);runSlots()};
+let kn=$('#keywordNext');if(kn)kn.onclick=()=>{state.keywords=analyze();state.keywordReveal=false;go(3)};
+let sf=$('#slotFinish');if(sf)sf.onclick=()=>{if(!state.keywordReveal){state.keywordReveal=true;save();render()}else go(4)};
 app.querySelectorAll('[data-season]').forEach(r=>r.oninput=()=>{let i=+r.dataset.season;state.seasons[i]=+r.value;$('#swatch'+i).style.background=colorAt(i,+r.value);$('#rangeText'+i).textContent=r.value+'% / '+colorName(i,+r.value);save()});
 app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.treasureTab=b.dataset.tab;save();render()});
 app.querySelectorAll('[data-treasure]').forEach(b=>b.onclick=()=>{let w=b.dataset.treasure;if(state.treasures.includes(w))state.treasures=state.treasures.filter(x=>x!==w);else if(state.treasures.length<3)state.treasures.push(w);else return toast('年度收藏最多只能带走三样');save();render()});
@@ -99,7 +101,7 @@ let br=$('#buildReport');if(br)br.onclick=()=>{go(8);save()};
 let si=$('#saveImage');if(si)si.onclick=saveReportImage;
 let sx=$('#shareXhs');if(sx)sx.onclick=()=>{let txt='重新打开自己的 2026，发现这一年我原来留下了这么多东西。\n三个年度关键词：'+state.keywords.join('、')+'\n四季色谱，还有那些决定带去下一年的收藏。\n你的 2026，是什么颜色？';if(navigator.clipboard?.writeText)navigator.clipboard.writeText(txt).then(()=>toast('分享文案已复制，可以粘贴到小红书')).catch(()=>prompt('复制这段分享文案',txt));else prompt('复制这段分享文案',txt)};
 }
-function runSlots(){let done=0;for(let i=0;i<3;i++){let el=$('#slot'+i),target=state.keywords[i],n=0;let timer=setInterval(()=>{el.innerHTML='<div><small>KEYWORD / 0'+(i+1)+'</small>'+data.results[(i+n)%5].words[n%10]+'</div>';n++},65);setTimeout(()=>{clearInterval(timer);el.innerHTML='<div><small>KEYWORD / 0'+(i+1)+'</small>'+target+'</div>';done++;if(done===3){$('#slotHint').textContent='你的年度关键词已生成。';$('#slotFinish').disabled=false}},1000+i*700)}$('#slotFinish').onclick=()=>go(4)}
+function runSlots(){if(state.step!==3||state.keywordReveal)return;let button=$('#slotFinish');if(!button)return;let started=Date.now();let timers=[];for(let i=0;i<3;i++){let el=$('#slot'+i),n=0;if(!el)continue;let timer=setInterval(()=>{if(state.step!==3||state.keywordReveal){clearInterval(timer);return}el.innerHTML='<div><small>KEYWORD / 0'+(i+1)+'</small>'+data.results[(i+n)%5].words[n%10]+'</div>';n++},90);timers.push(timer)}let finish=setTimeout(()=>{timers.forEach(clearInterval);if(state.step!==3||state.keywordReveal)return;for(let i=0;i<3;i++){let el=$('#slot'+i);if(el)el.innerHTML='<div><small>KEYWORD / 0'+(i+1)+'</small>✦</div>'}let hint=$('#slotHint'),btn=$('#slotFinish');if(hint)hint.textContent='分析完成。点击下方按钮，揭晓你的年度关键词。';if(btn)btn.disabled=false},1800);}
 function saveReportImage(){
 const el=$('#reportCard');if(!el)return;
 const w=900,scale=2,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');let h=Math.ceil(el.scrollHeight*w/el.clientWidth);canvas.width=w*scale;canvas.height=h*scale;ctx.scale(scale,scale);ctx.fillStyle='#0c1530';ctx.fillRect(0,0,w,h);ctx.fillStyle='#8eeaff';ctx.font='20px monospace';ctx.fillText('RESTART 2026',44,52);ctx.fillStyle='#f3f2ec';ctx.font='28px sans-serif';ctx.fillText((state.nickname||'我的')+' 的年度回响',44,105);ctx.strokeStyle='#536887';ctx.beginPath();ctx.moveTo(44,130);ctx.lineTo(w-44,130);ctx.stroke();let y=180;const sections=[['01 / YOUR KEYWORDS',state.keywords.join('　·　')],['02 / FOUR SEASONS',seasonInfo.map((s,i)=>s.name+'季 '+colorName(i,state.seasons[i])+' / '+state.seasons[i]+'% 暖调').join('\n')],['03 / YOUR TREASURES',state.treasures.join('、')],['04 / A LETTER TO 2027',state.letterCustom.trim()||state.letter],['05 / YEAR IN REVIEW','你的 2026，像一段旅程。愿你把珍贵的记忆带去下一年，继续探索属于自己的生活。'],['WELCOME TO 2027','开启你的新篇章']];sections.forEach((s,i)=>{ctx.fillStyle='#8eeaff';ctx.font='16px monospace';ctx.fillText(s[0],44,y);y+=38;ctx.fillStyle='#eee9dc';ctx.font='24px sans-serif';let words=s[1]||'—',lines=wrapCanvas(ctx,words,790);lines.forEach(line=>{ctx.fillText(line,44,y);y+=38});y+=30;ctx.strokeStyle='#304263';ctx.beginPath();ctx.moveTo(44,y-10);ctx.lineTo(w-44,y-10);ctx.stroke()});let a=document.createElement('a');a.download='RESTART-2026-'+(state.nickname||'report')+'.png';a.href=canvas.toDataURL('image/png');a.click();toast('年度报告图片已生成')}
