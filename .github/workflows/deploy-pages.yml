@@ -1,4 +1,5 @@
 name: Deploy GitHub Pages
+run-name: Publish RESTART 2026 site
 on:
   push:
     branches: [main]
